@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="VisualAPIOrchestrator.Android/VisualAPIOrchestrator.Android.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="VisualAPIOrchestrator.Browser/VisualAPIOrchestrator.Browser.csproj" />
+  <Project Path="VisualAPIOrchestrator.Desktop/VisualAPIOrchestrator.Desktop.csproj" />
+  <Project Path="VisualAPIOrchestrator.iOS/VisualAPIOrchestrator.iOS.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="VisualAPIOrchestrator/VisualAPIOrchestrator.csproj" />
+</Solution>
