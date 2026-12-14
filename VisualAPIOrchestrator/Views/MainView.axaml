@@ -41,8 +41,8 @@
 
         <Menu Grid.Row="0" Grid.Column="0" 
               Grid.ColumnSpan="3" 
-              BorderThickness="0 0 0 .25" 
-              BorderBrush="Black">
+              BorderThickness="0 0 0 .5" 
+              BorderBrush="Silver">
             <MenuItem Header="Файл"/>
             <MenuItem Header="Файл"/>
             <MenuItem Header="Файл"/>
@@ -54,7 +54,7 @@
                       Grid.Row="1" 
                       Grid.Column="1"/>
         
-        <Grid Grid.Column="0" Grid.Row="1">
+        <Grid Grid.Column="0" Grid.Row="1" MinWidth="300" MaxWidth="700">
             
         </Grid>
         
