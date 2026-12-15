@@ -1,16 +1,19 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
+using VisualAPIOrchestrator.Classes.Intarface;
 
 namespace VisualAPIOrchestrator.Model
 {
-    public abstract class Node<T>
+    public abstract class Node
     {
         public string Name { get; set; }
         public string Description { get; set; }
-        public abstract Func<T> Body { get; set; }
-        public abstract Dictionary<Node<T>, T> Input { get; set; }
-        public abstract Dictionary<Node<T>, T> Output { get; set; }
-        public abstract T Answer { get; set; }
+
+        public List<IInputPort> Inputs { get; } =
+            new List<IInputPort>();
+
+        public List<IOutputPort> Outputs { get; } =
+            new List<IOutputPort>();
+
+        public abstract void Run();
     }
 }

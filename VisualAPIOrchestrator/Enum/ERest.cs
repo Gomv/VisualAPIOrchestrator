@@ -4,11 +4,12 @@ using System.Text;
 
 namespace VisualAPIOrchestrator.Enum
 {
-    internal class Enum
+    public enum ERest
     {
-        enum NodeType
-        {
-
-        }
+        Post = 0,
+        Get = 1,
+        Patch = 2,
+        Put = 3,
+        Delete = 4
     }
 }
