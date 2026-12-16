@@ -11,6 +11,8 @@ namespace VisualAPIOrchestrator.Model
 
         public OutputPort<object?> Result { get; }
 
+        public override string NameType { get => "Value"; }
+
         public NodeValue()
         {
             Name = "Value";

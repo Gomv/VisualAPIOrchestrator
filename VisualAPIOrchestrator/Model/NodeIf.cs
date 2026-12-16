@@ -20,6 +20,8 @@ namespace VisualAPIOrchestrator.Model
 
         public bool Answer { get; private set; }
 
+        public override string NameType { get => "If"; }
+
         public NodeIf()
         {
             Name = "If";

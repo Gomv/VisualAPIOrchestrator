@@ -8,6 +8,8 @@ namespace VisualAPIOrchestrator.Model
         public string Name { get; set; }
         public string Description { get; set; }
 
+        public abstract string NameType { get; }
+
         public List<IInputPort> Inputs { get; } =
             new List<IInputPort>();
 

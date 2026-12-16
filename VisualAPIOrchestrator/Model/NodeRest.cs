@@ -26,6 +26,7 @@ namespace VisualAPIOrchestrator.Model
         public OutputPort<HttpWebResponse> Response { get; }
 
         public HttpWebResponse? Answer { get; private set; }
+        public override string NameType { get => "Rest"; }
 
         public HttpStatusCode? StatusCode => Answer?.StatusCode;
 
