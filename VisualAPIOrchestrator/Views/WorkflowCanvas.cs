@@ -70,6 +70,14 @@ public sealed class WorkflowCanvas : Canvas
     {
         if (_startNode == view)
         {
+            var selctedNode = _nodes.First(s => s == _startNode);
+
+            selctedNode.Item.IsStartNode = false;
+            selctedNode.UpdateStartState();
+
+            _startNode = null;
+            StartNodeChanged?.Invoke(null);
+
             return;
         }
 
@@ -77,7 +85,7 @@ public sealed class WorkflowCanvas : Canvas
 
         foreach (NodeView node in _nodes)
         {
-            node.Item.IsStartNode = ReferenceEquals(node, view);
+            node.Item.IsStartNode = true;
             node.UpdateStartState();
         }
 
