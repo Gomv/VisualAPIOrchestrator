@@ -60,12 +60,31 @@
         </Style>
     </UserControl.Styles>
 
-    <Border x:Name="NodeBorder"
-            Background="#FFFFFF"
-            BorderBrush="#CBD5E1"
-            BorderThickness="1"
-            CornerRadius="8"
-            BoxShadow="0 3 12 0 #1F0F172A">
+    <Grid>
+        <!-- Узкая цветная тень располагается только под активной стенкой. -->
+        <Border x:Name="ConnectionShadow"
+                Width="18"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Background="Transparent"
+                CornerRadius="0,8,8,0"
+                BoxShadow="0 0 5 2 #FF0000FF"
+                Opacity="0"
+                ZIndex="0"
+                IsHitTestVisible="False">
+            <Border.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.55" />
+                </Transitions>
+            </Border.Transitions>
+        </Border>
+
+        <Border x:Name="NodeBorder"
+                Background="#FFFFFF"
+                BorderBrush="#CBD5E1"
+                BorderThickness="1"
+                CornerRadius="8"
+                ZIndex="2">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -229,8 +248,7 @@
                     </Grid.ColumnDefinitions>
 
                     <ItemsControl Grid.Column="0"
-                                  x:Name="InputPorts"
-                                  ItemsSource="{Binding Model.Inputs}">
+                                  x:Name="InputPorts">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="ports:IInputPort">
                                 <Button Classes="PortButton InputPort"
@@ -252,8 +270,7 @@
                     </ItemsControl>
 
                     <ItemsControl Grid.Column="1"
-                                  x:Name="OutputPorts"
-                                  ItemsSource="{Binding Model.Outputs}">
+                                  x:Name="OutputPorts">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="ports:IOutputPort">
                                 <Button Classes="PortButton OutputPort"
@@ -276,5 +293,45 @@
                 </Grid>
             </Border>
         </Grid>
-    </Border>
+        </Border>
+
+        <!-- Стенка находится ниже непрозрачной карточки: снаружи видны только она и тень. -->
+        <Border x:Name="OutputWall"
+                Width="12"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Background="DarkBlue"
+                Opacity="0"
+                Margin="0,0,-8,0"
+                ZIndex="1"
+                IsHitTestVisible="False"
+                CornerRadius="0,8,8,0"
+                Cursor="Hand"
+                ToolTip.Tip="Зажмите и проведите связь к левой стенке другого блока">
+            <Border.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.45" />
+                </Transitions>
+            </Border.Transitions>
+        </Border>
+
+        <!-- Crimson с тенью Red включается, когда граф достигает входа. -->
+        <Border x:Name="InputWall"
+                Width="12"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Stretch"
+                Background="Crimson"
+                Opacity="0"
+                Margin="-8,0,0,0"
+                ZIndex="1"
+                IsHitTestVisible="False"
+                CornerRadius="8,0,0,8"
+                Cursor="Hand">
+            <Border.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.55" />
+                </Transitions>
+            </Border.Transitions>
+        </Border>
+    </Grid>
 </UserControl>

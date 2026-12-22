@@ -9,7 +9,7 @@ namespace VisualAPIOrchestrator.Model
     {
         public object? Value { get; set; }
 
-        public OutputPort<object?> Result { get; }
+        public OutputPort<object?> Result { get; init; }
 
         public override string NameType { get => "Value"; }
 
@@ -18,8 +18,7 @@ namespace VisualAPIOrchestrator.Model
             Name = "Value";
             Description = "Stored value";
             Result = new OutputPort<object?>("Value");
-
-            Outputs.Add(Result);
+            Outputs = Result;
         }
 
         public NodeValue(object? value) : this()

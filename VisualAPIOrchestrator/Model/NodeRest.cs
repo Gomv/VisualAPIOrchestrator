@@ -20,10 +20,16 @@ namespace VisualAPIOrchestrator.Model
         /// <summary>
         /// Входы для параметров маршрута. Ключ — имя параметра без фигурных скобок.
         /// </summary>
-        public Dictionary<string, InputPort<string>> Params { get; } =
+        public Dictionary<string, InputPort<string>> Params { get; init; } =
             new Dictionary<string, InputPort<string>>(StringComparer.OrdinalIgnoreCase);
 
-        public OutputPort<HttpWebResponse> Response { get; }
+        /// <summary>
+        /// Постоянный вход общего назначения для связи графа.
+        /// Его обработка в логике выполнения не связана с параметрами URL.
+        /// </summary>
+        public InputPort<object?> Input { get; init; }
+
+        public OutputPort<HttpWebResponse> Response { get; init; }
 
         public HttpWebResponse? Answer { get; private set; }
         public override string NameType { get => "Rest"; }
@@ -70,9 +76,24 @@ namespace VisualAPIOrchestrator.Model
         {
             Name = "REST";
             Description = "HTTP REST request";
+            Input = new InputPort<object?>("Input");
             Response = new OutputPort<HttpWebResponse>("Response");
 
-            Outputs.Add(Response);
+            Inputs = Input;
+            Outputs = Response;
+        }
+
+        protected override IEnumerable<IInputPort> EnumerateInputs()
+        {
+            foreach (IInputPort input in base.EnumerateInputs())
+            {
+                yield return input;
+            }
+
+            foreach (InputPort<string> param in Params.Values)
+            {
+                yield return param;
+            }
         }
 
         public override void Run()
@@ -129,7 +150,6 @@ namespace VisualAPIOrchestrator.Model
 
         private void RebuildParams()
         {
-            Inputs.Clear();
             Params.Clear();
 
             string lastBlock = _url.Split('\\').Last();
@@ -145,7 +165,6 @@ namespace VisualAPIOrchestrator.Model
 
                 var param = new InputPort<string>(paramName);
                 Params.Add(paramName, param);
-                Inputs.Add(param);
             }
         }
 

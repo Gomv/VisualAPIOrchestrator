@@ -2,10 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using VisualAPIOrchestrator.Classes.Intarface;
 using VisualAPIOrchestrator.Model;
@@ -15,9 +15,18 @@ namespace VisualAPIOrchestrator.Views;
 
 public partial class NodeView : UserControl
 {
+    private const double ActiveWallOpacity = 0.65;
+
+    // Аналог BlurRadius = 5. Полный альфа-канал и Spread = 2 делают
+    // свечение заметным после применения ActiveWallOpacity.
+    private static readonly BoxShadows OutputShadow = BoxShadows.Parse("0 0 5 2 #FF0000FF");
+    private static readonly BoxShadows InputShadow = BoxShadows.Parse("0 0 5 2 #FFFF0000");
+
     private bool _isMoving;
     private Point _pointerOrigin;
     private Point _nodeOrigin;
+    private ConnectionWall? _hoveredWall;
+    private ConnectionWall? _previewWall;
 
     public NodeView() : this(new NodeItemViewModel(new NodeValue()))
     {
@@ -29,8 +38,13 @@ public partial class NodeView : UserControl
         DataContext = item;
         InitializeComponent();
 
+        InputPorts.ItemsSource = Item.Model.GetInputs();
+        OutputPorts.ItemsSource = Item.Model.GetOutputs();
+
         ApplyTypeStyle();
         UpdateStartState();
+        UpdateWallHighlight();
+        UpdateInputWallAvailability();
 
         HeaderBorder.PointerPressed += HeaderBorder_OnPointerPressed;
         HeaderBorder.PointerMoved += HeaderBorder_OnPointerMoved;
@@ -39,13 +53,23 @@ public partial class NodeView : UserControl
         StartButton.Click += (_, _) => StartRequested?.Invoke(this, EventArgs.Empty);
         DeleteButton.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         OutputPorts.AddHandler(PointerPressedEvent, OutputPort_OnPointerPressed);
+
+        // Стенки находятся под NodeBorder, поэтому наведение и захват границы
+        // обрабатывает сам узел независимо от визуального z-порядка.
+        AddHandler(PointerPressedEvent, NodeView_OnPointerPressed, RoutingStrategies.Tunnel);
+        PointerMoved += NodeView_OnPointerMoved;
+        PointerExited += NodeView_OnPointerExited;
     }
 
     public NodeItemViewModel Item { get; }
 
     public event EventHandler? LocationChanged;
+    public event EventHandler? MoveStarted;
+    public event EventHandler? MoveCompleted;
+    public event EventHandler<NodeMoveRequestedEventArgs>? MoveRequested;
     public event EventHandler? StartRequested;
     public event EventHandler? DeleteRequested;
+    public event EventHandler? PortsChanged;
     public event EventHandler<OutputPortPressedEventArgs>? OutputPortPressed;
 
     public void UpdateStartState()
@@ -56,6 +80,23 @@ public partial class NodeView : UserControl
         NodeBorder.BorderBrush = new SolidColorBrush(
             Color.Parse(Item.IsStartNode ? "#3B82F6" : "#CBD5E1"));
         NodeBorder.BorderThickness = new Thickness(Item.IsStartNode ? 2 : 1);
+    }
+
+    internal void SetPosition(Point position)
+    {
+        Item.X = position.X;
+        Item.Y = position.Y;
+        Canvas.SetLeft(this, position.X);
+        Canvas.SetTop(this, position.Y);
+        LocationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void SetConnectionPreview(bool input, bool active)
+    {
+        _previewWall = active
+            ? input ? ConnectionWall.Input : ConnectionWall.Output
+            : null;
+        UpdateWallHighlight();
     }
 
     internal Button? FindOutputButton(IOutputPort port)
@@ -90,11 +131,56 @@ public partial class NodeView : UserControl
             Point? topLeft = button.TranslatePoint(new Point(0, 0), coordinateSpace);
 
             if (topLeft.HasValue
-                && new Rect(topLeft.Value, button.Bounds.Size).Contains(point))
+                && Inflate(new Rect(topLeft.Value, button.Bounds.Size), 6).Contains(point))
             {
                 port = inputPort;
                 return true;
             }
+        }
+
+        Rect nodeRect = GetNodeRect(coordinateSpace);
+        var leftWall = new Rect(nodeRect.Left - 8, nodeRect.Top, 22, nodeRect.Height);
+
+        if (Item.Model.GetInputs() is { Count: > 0 } && leftWall.Contains(point))
+        {
+            port = FindClosestInput(point, coordinateSpace);
+            return port is not null;
+        }
+
+        port = null;
+        return false;
+    }
+
+    internal bool TryHitTestOutput(
+        Point point,
+        Canvas coordinateSpace,
+        out IOutputPort? port)
+    {
+        foreach (Button button in this.GetVisualDescendants().OfType<Button>())
+        {
+            if (!button.Classes.Contains("OutputPort")
+                || button.DataContext is not IOutputPort outputPort)
+            {
+                continue;
+            }
+
+            Point? topLeft = button.TranslatePoint(new Point(0, 0), coordinateSpace);
+
+            if (topLeft.HasValue
+                && Inflate(new Rect(topLeft.Value, button.Bounds.Size), 6).Contains(point))
+            {
+                port = outputPort;
+                return true;
+            }
+        }
+
+        Rect nodeRect = GetNodeRect(coordinateSpace);
+        var rightWall = new Rect(nodeRect.Right - 14, nodeRect.Top, 22, nodeRect.Height);
+
+        if (Item.Model.GetOutputs().Count > 0 && rightWall.Contains(point))
+        {
+            port = FindClosestOutput(point, coordinateSpace);
+            return port is not null;
         }
 
         port = null;
@@ -129,6 +215,7 @@ public partial class NodeView : UserControl
         _isMoving = true;
         _pointerOrigin = e.GetPosition(canvas);
         _nodeOrigin = new Point(Canvas.GetLeft(this), Canvas.GetTop(this));
+        MoveStarted?.Invoke(this, EventArgs.Empty);
         e.Pointer.Capture(HeaderBorder);
         e.Handled = true;
     }
@@ -141,14 +228,12 @@ public partial class NodeView : UserControl
         }
 
         Point position = e.GetPosition(canvas);
-        double x = Math.Max(0, _nodeOrigin.X + position.X - _pointerOrigin.X);
-        double y = Math.Max(0, _nodeOrigin.Y + position.Y - _pointerOrigin.Y);
-
-        Item.X = x;
-        Item.Y = y;
-        Canvas.SetLeft(this, x);
-        Canvas.SetTop(this, y);
-        LocationChanged?.Invoke(this, EventArgs.Empty);
+        Point requested = new(
+            Math.Max(0, _nodeOrigin.X + position.X - _pointerOrigin.X),
+            Math.Max(0, _nodeOrigin.Y + position.Y - _pointerOrigin.Y));
+        var args = new NodeMoveRequestedEventArgs(requested);
+        MoveRequested?.Invoke(this, args);
+        SetPosition(args.Position);
         e.Handled = true;
     }
 
@@ -159,14 +244,25 @@ public partial class NodeView : UserControl
             return;
         }
 
-        _isMoving = false;
+        FinishMoving();
         e.Pointer.Capture(null);
         e.Handled = true;
     }
 
     private void HeaderBorder_OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        FinishMoving();
+    }
+
+    private void FinishMoving()
+    {
+        if (!_isMoving)
+        {
+            return;
+        }
+
         _isMoving = false;
+        MoveCompleted?.Invoke(this, EventArgs.Empty);
     }
 
     private void OutputPort_OnPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -188,6 +284,152 @@ public partial class NodeView : UserControl
         e.Handled = true;
     }
 
+    private void NodeView_OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_isMoving)
+        {
+            return;
+        }
+
+        ConnectionWall? wall = GetWallAt(e.GetPosition(this));
+        if (_hoveredWall != wall)
+        {
+            SetHoveredWall(wall);
+        }
+    }
+
+    private void NodeView_OnPointerExited(object? sender, PointerEventArgs e)
+    {
+        SetHoveredWall(null);
+    }
+
+    private void NodeView_OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || Parent is not Canvas canvas
+            || GetWallAt(e.GetPosition(this)) != ConnectionWall.Output
+            || IsInteractiveHeaderSource(e.Source))
+        {
+            return;
+        }
+
+        IOutputPort? port = FindClosestOutput(e.GetPosition(canvas), canvas);
+
+        if (port is not null)
+        {
+            OutputPortPressed?.Invoke(this, new OutputPortPressedEventArgs(port, e));
+        }
+
+        e.Handled = true;
+    }
+
+    private ConnectionWall? GetWallAt(Point point)
+    {
+        const double hitWidth = 14;
+
+        if (point.Y < 0 || point.Y > Bounds.Height)
+        {
+            return null;
+        }
+
+        if (point.X >= Bounds.Width - hitWidth && point.X <= Bounds.Width
+            && Item.Model.GetOutputs().Count > 0)
+        {
+            return ConnectionWall.Output;
+        }
+
+        if (point.X >= 0 && point.X <= hitWidth
+            && Item.Model.GetInputs() is { Count: > 0 })
+        {
+            return ConnectionWall.Input;
+        }
+
+        return null;
+    }
+
+    private IInputPort? FindClosestInput(Point point, Canvas coordinateSpace)
+    {
+        return this.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Classes.Contains("InputPort")
+                && button.DataContext is IInputPort)
+            .OrderBy(button => DistanceToPort(button, point, coordinateSpace))
+            .Select(button => button.DataContext as IInputPort)
+            .FirstOrDefault()
+            ?? Item.Model.GetInputs()?.FirstOrDefault();
+    }
+
+    private IOutputPort? FindClosestOutput(Point point, Canvas coordinateSpace)
+    {
+        return this.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Classes.Contains("OutputPort")
+                && button.DataContext is IOutputPort)
+            .OrderBy(button => DistanceToPort(button, point, coordinateSpace))
+            .Select(button => button.DataContext as IOutputPort)
+            .FirstOrDefault()
+            ?? Item.Model.GetOutputs().FirstOrDefault();
+    }
+
+    private static double DistanceToPort(Button button, Point point, Canvas coordinateSpace)
+    {
+        Point? center = button.TranslatePoint(
+            new Point(button.Bounds.Width / 2, button.Bounds.Height / 2),
+            coordinateSpace);
+
+        if (!center.HasValue)
+        {
+            return double.MaxValue;
+        }
+
+        double x = center.Value.X - point.X;
+        double y = center.Value.Y - point.Y;
+        return x * x + y * y;
+    }
+
+    private Rect GetNodeRect(Canvas coordinateSpace)
+    {
+        Point? topLeft = this.TranslatePoint(new Point(0, 0), coordinateSpace);
+        Point position = topLeft ?? new Point(Canvas.GetLeft(this), Canvas.GetTop(this));
+        Size size = Bounds.Width > 0 && Bounds.Height > 0
+            ? Bounds.Size
+            : DesiredSize;
+        return new Rect(position, size);
+    }
+
+    private void SetHoveredWall(ConnectionWall? wall)
+    {
+        _hoveredWall = wall;
+        Cursor = wall.HasValue ? new Cursor(StandardCursorType.Hand) : null;
+        UpdateWallHighlight();
+    }
+
+    private void UpdateWallHighlight()
+    {
+        ConnectionWall? wall = _previewWall ?? _hoveredWall;
+        ConnectionShadow.BoxShadow = wall switch
+        {
+            ConnectionWall.Output => OutputShadow,
+            ConnectionWall.Input => InputShadow,
+            _ => OutputShadow
+        };
+        bool isInput = wall == ConnectionWall.Input;
+        ConnectionShadow.HorizontalAlignment = isInput
+            ? HorizontalAlignment.Left
+            : HorizontalAlignment.Right;
+        ConnectionShadow.CornerRadius = isInput
+            ? new CornerRadius(8, 0, 0, 8)
+            : new CornerRadius(0, 8, 8, 0);
+        ConnectionShadow.Margin = isInput
+            ? new Thickness(-8, -4, 0, -4)
+            : new Thickness(0, -4, -8, -4);
+
+        // Активная подсветка должна явно обозначать допустимый сектор подключения.
+        ConnectionShadow.Opacity = wall.HasValue ? ActiveWallOpacity : 0;
+        OutputWall.Opacity = wall == ConnectionWall.Output ? ActiveWallOpacity : 0;
+        InputWall.Opacity = wall == ConnectionWall.Input ? ActiveWallOpacity : 0;
+    }
+
     private void UrlEditor_OnLostFocus(object? sender, RoutedEventArgs e)
     {
         RefreshInputPorts();
@@ -195,9 +437,30 @@ public partial class NodeView : UserControl
 
     private void RefreshInputPorts()
     {
-        IInputPort[] inputs = Item.Model.Inputs.ToArray();
+        IInputPort[] inputs = Item.Model.GetInputs()?.ToArray() ?? Array.Empty<IInputPort>();
         InputPorts.ItemsSource = null;
         InputPorts.ItemsSource = inputs;
+        UpdateInputWallAvailability();
+        PortsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateInputWallAvailability()
+    {
+        bool hasInputs = Item.Model.GetInputs() is { Count: > 0 };
+        InputWall.IsHitTestVisible = hasInputs;
+        InputWall.Cursor = new Cursor(hasInputs ? StandardCursorType.Hand : StandardCursorType.Arrow);
+        ToolTip.SetTip(InputWall, hasInputs
+            ? "Левая стенка: присоединить входящую связь"
+            : "У этого блока нет входных портов");
+    }
+
+    private static Rect Inflate(Rect rect, double value)
+    {
+        return new Rect(
+            rect.X - value,
+            rect.Y - value,
+            rect.Width + value * 2,
+            rect.Height + value * 2);
     }
 
     private static bool IsInteractiveHeaderSource(object? source)
@@ -211,6 +474,22 @@ public partial class NodeView : UserControl
             || visual.FindAncestorOfType<TextBox>() is not null
             || visual.FindAncestorOfType<Button>() is not null;
     }
+
+    private enum ConnectionWall
+    {
+        Input,
+        Output
+    }
+}
+
+public sealed class NodeMoveRequestedEventArgs : EventArgs
+{
+    public NodeMoveRequestedEventArgs(Point requestedPosition)
+    {
+        Position = requestedPosition;
+    }
+
+    public Point Position { get; set; }
 }
 
 public sealed class OutputPortPressedEventArgs : EventArgs

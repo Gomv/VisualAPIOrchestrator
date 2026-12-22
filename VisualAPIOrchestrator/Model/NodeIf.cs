@@ -12,9 +12,9 @@ namespace VisualAPIOrchestrator.Model
         /// <summary>
         /// Порядок значений соответствует порядку элементов в Params.Sources.
         /// </summary>
-        public InputPort<object?> Params { get; }
+        public InputPort<object?> Params { get; init; }
 
-        public OutputPort<bool> Result { get; }
+        public OutputPort<bool> Result { get; init; }
 
         public ELogic Type { get; set; } = ELogic.Equal;
 
@@ -29,8 +29,8 @@ namespace VisualAPIOrchestrator.Model
             Params = new InputPort<object?>("Params");
             Result = new OutputPort<bool>("Result");
 
-            Inputs.Add(Params);
-            Outputs.Add(Result);
+            Inputs = Params;
+            Outputs = Result;
         }
 
         public override void Run()
