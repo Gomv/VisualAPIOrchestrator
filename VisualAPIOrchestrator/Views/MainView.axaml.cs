@@ -12,6 +12,7 @@ namespace VisualAPIOrchestrator.Views;
 public partial class MainView : UserControl
 {
     private bool _isBlockPanelVisible = true;
+    private bool _isPropertiesPanelVisible;
     private bool _isPaletteDragging;
     private Node? _pressedNode;
     private Point _dragStart;
@@ -41,8 +42,21 @@ public partial class MainView : UserControl
                 viewModel.StartNodeName = name ?? "Не выбран";
             }
         };
+        WorkflowCanvas.NodeSelectionChanged += item =>
+        {
+            if (DataContext is MainViewModel viewModel)
+            {
+                viewModel.Properties.SelectedNode = item;
+            }
+
+            if (item is not null)
+            {
+                SetPropertiesPanelVisibility(true);
+            }
+        };
 
         ApplyBlockPanelVisibility();
+        ApplyPropertiesPanelVisibility();
     }
 
     private void BlockPanelMenuItem_OnClick(object? sender, RoutedEventArgs e)
@@ -53,6 +67,38 @@ public partial class MainView : UserControl
     private void CloseBlockPanel_OnClick(object? sender, RoutedEventArgs e)
     {
         SetBlockPanelVisibility(false);
+    }
+
+    private void PropertiesPanelMenuItem_OnClick(object? sender, RoutedEventArgs e)
+    {
+        SetPropertiesPanelVisibility(!_isPropertiesPanelVisible);
+    }
+
+    private void ClosePropertiesPanel_OnClick(object? sender, RoutedEventArgs e)
+    {
+        SetPropertiesPanelVisibility(false);
+    }
+
+    private void SetPropertiesPanelVisibility(bool isVisible)
+    {
+        _isPropertiesPanelVisible = isVisible;
+
+        if (!isVisible)
+        {
+            // Скрытая панель не должна оставлять на сетке активный объект.
+            WorkflowCanvas.ClearNodeSelection();
+        }
+
+        ApplyPropertiesPanelVisibility();
+    }
+
+    private void ApplyPropertiesPanelVisibility()
+    {
+        PropertiesPanel.IsVisible = _isPropertiesPanelVisible;
+        PropertiesSplitter.IsVisible = _isPropertiesPanelVisible;
+        PropertiesPanelCheck.IsVisible = _isPropertiesPanelVisible;
+        RootGrid.ColumnDefinitions[3].Width = new GridLength(_isPropertiesPanelVisible ? 5 : 0);
+        RootGrid.ColumnDefinitions[4].Width = new GridLength(_isPropertiesPanelVisible ? 340 : 0);
     }
 
     private void SetBlockPanelVisibility(bool isVisible)

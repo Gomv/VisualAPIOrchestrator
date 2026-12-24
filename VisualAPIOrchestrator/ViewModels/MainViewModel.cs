@@ -29,6 +29,8 @@ public partial class MainViewModel : ViewModelBase
 
     public ObservableCollection<Node> FilteredNodes { get; } = [];
 
+    public NodePropertiesViewModel Properties { get; } = new();
+
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
 

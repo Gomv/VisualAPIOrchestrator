@@ -4,8 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using VisualAPIOrchestrator.Classes;
 using VisualAPIOrchestrator.Classes.Intarface;
@@ -24,6 +26,7 @@ public sealed class WorkflowCanvas : Canvas
     private const double SnapThreshold = 8;
     private const double PortSpacing = 14;
     private const double RouteClearance = 4;
+    private const double ProcessPointSpeed = 240;
 
     private static readonly IBrush ConnectionBrush = new SolidColorBrush(Color.Parse("#7890AA"));
     private static readonly IBrush HoverConnectionBrush = new SolidColorBrush(Color.Parse("#3B82F6"));
@@ -69,6 +72,7 @@ public sealed class WorkflowCanvas : Canvas
     };
 
     private NodeView? _startNode;
+    private NodeView? _selectedNode;
     private NodeView? _pendingSource;
     private IOutputPort? _pendingOutput;
     private NodeView? _pendingTarget;
@@ -100,6 +104,7 @@ public sealed class WorkflowCanvas : Canvas
 
     public event Action<int>? NodeCountChanged;
     public event Action<string?>? StartNodeChanged;
+    public event Action<NodeItemViewModel?>? NodeSelectionChanged;
 
     public NodeView AddNode(Node model, Point position)
     {
@@ -141,14 +146,51 @@ public sealed class WorkflowCanvas : Canvas
         };
         view.StartRequested += (_, _) => SetStartNode(view);
         view.DeleteRequested += (_, _) => RemoveNode(view);
+        view.SelectionRequested += (_, _) => SelectNode(view);
         view.OutputPortPressed += (_, args) => BeginConnection(view, args);
         view.PortsChanged += (_, _) => RemoveMissingPortConnections(view);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(Node.Name) && _startNode == view)
+            {
+                StartNodeChanged?.Invoke(model.Name);
+            }
+        };
 
         _nodes.Add(view);
         Children.Add(view);
         _canvasLayout.SetPosition(model, resolvedPosition);
         NodeCountChanged?.Invoke(NodeCount);
         return view;
+    }
+
+    public void ClearNodeSelection()
+    {
+        SelectNode(null);
+    }
+
+    private void SelectNode(NodeView? view)
+    {
+        if (ReferenceEquals(_selectedNode, view))
+        {
+            return;
+        }
+
+        if (_selectedNode is not null)
+        {
+            _selectedNode.Item.IsPropertiesSelected = false;
+            _selectedNode.UpdateStartState();
+        }
+
+        _selectedNode = view;
+
+        if (_selectedNode is not null)
+        {
+            _selectedNode.Item.IsPropertiesSelected = true;
+            _selectedNode.UpdateStartState();
+        }
+
+        NodeSelectionChanged?.Invoke(_selectedNode?.Item);
     }
 
     private void SetStartNode(NodeView view)
@@ -167,6 +209,11 @@ public sealed class WorkflowCanvas : Canvas
 
     private void RemoveNode(NodeView view)
     {
+        if (_selectedNode == view)
+        {
+            SelectNode(null);
+        }
+
         if (_pendingSource == view || _pendingTarget == view
             || _editedConnection?.Source == view || _editedConnection?.Target == view)
         {
@@ -393,6 +440,7 @@ public sealed class WorkflowCanvas : Canvas
         if (ReferenceEquals(e.Source, this))
         {
             SelectConnection(null);
+            SelectNode(null);
         }
     }
 
@@ -530,8 +578,10 @@ public sealed class WorkflowCanvas : Canvas
         Children.Insert(1, connection.HitPath);
         Children.Add(connection.SourceEndpoint);
         Children.Add(connection.TargetEndpoint);
+        Children.Add(connection.ProcessPoint);
         UpdateConnections(source);
         UpdateConnections(target);
+        connection.StartProcessAnimation();
     }
 
     private void RetargetTarget(
@@ -625,12 +675,14 @@ public sealed class WorkflowCanvas : Canvas
 
     private void RemoveConnection(NodeConnection connection)
     {
+        connection.StopProcessAnimation();
         DetachFromModel(connection);
         _connections.Remove(connection);
         Children.Remove(connection.VisiblePath);
         Children.Remove(connection.HitPath);
         Children.Remove(connection.SourceEndpoint);
         Children.Remove(connection.TargetEndpoint);
+        Children.Remove(connection.ProcessPoint);
 
         if (_selectedConnection == connection)
         {
@@ -728,14 +780,77 @@ public sealed class WorkflowCanvas : Canvas
     {
         Point start = GetConnectionAnchor(connection, true);
         Point end = GetConnectionAnchor(connection, false);
-        PathGeometry geometry = CreateOrthogonalPath(start, end);
+        IReadOnlyList<Point> route = OrthogonalConnectionRouter.Route(
+            start,
+            end,
+            GetRoutingObstacles());
+        PathGeometry geometry = CreateOrthogonalPath(route);
         connection.VisiblePath.Data = geometry;
         connection.HitPath.Data = geometry;
+        connection.RoutePoints = route;
+        connection.RouteLength = GetRouteLength(route);
 
         Canvas.SetLeft(connection.SourceEndpoint, start.X - 6);
         Canvas.SetTop(connection.SourceEndpoint, start.Y - 6);
         Canvas.SetLeft(connection.TargetEndpoint, end.X - 6);
         Canvas.SetTop(connection.TargetEndpoint, end.Y - 6);
+    }
+
+    private static void SetProcessPointPosition(NodeConnection connection, double progress)
+    {
+        Point point = GetPointAlongRoute(
+            connection.RoutePoints,
+            connection.RouteLength * progress);
+        Canvas.SetLeft(connection.ProcessPoint, point.X - 6);
+        Canvas.SetTop(connection.ProcessPoint, point.Y - 6);
+    }
+
+    private static Point GetPointAlongRoute(IReadOnlyList<Point> points, double distance)
+    {
+        double remainingDistance = distance;
+
+        for (int index = 1; index < points.Count; index++)
+        {
+            Point start = points[index - 1];
+            Point end = points[index];
+            double segmentLength = GetDistance(start, end);
+
+            if (segmentLength <= 0)
+            {
+                continue;
+            }
+
+            if (remainingDistance <= segmentLength)
+            {
+                double progress = remainingDistance / segmentLength;
+                return new Point(
+                    start.X + (end.X - start.X) * progress,
+                    start.Y + (end.Y - start.Y) * progress);
+            }
+
+            remainingDistance -= segmentLength;
+        }
+
+        return points[^1];
+    }
+
+    private static double GetRouteLength(IReadOnlyList<Point> points)
+    {
+        double length = 0;
+
+        for (int index = 1; index < points.Count; index++)
+        {
+            length += GetDistance(points[index - 1], points[index]);
+        }
+
+        return length;
+    }
+
+    private static double GetDistance(Point start, Point end)
+    {
+        double x = end.X - start.X;
+        double y = end.Y - start.Y;
+        return Math.Sqrt(x * x + y * y);
     }
 
     private void UpdateTemporaryConnection(Point pointer)
@@ -800,10 +915,14 @@ public sealed class WorkflowCanvas : Canvas
 
     private PathGeometry CreateOrthogonalPath(Point start, Point end)
     {
-        IReadOnlyList<Point> points = OrthogonalConnectionRouter.Route(
+        return CreateOrthogonalPath(OrthogonalConnectionRouter.Route(
             start,
             end,
-            GetRoutingObstacles());
+            GetRoutingObstacles()));
+    }
+
+    private static PathGeometry CreateOrthogonalPath(IReadOnlyList<Point> points)
+    {
         var figure = new PathFigure
         {
             StartPoint = points[0],
@@ -899,6 +1018,7 @@ public sealed class WorkflowCanvas : Canvas
         };
         connection.SourceEndpoint = CreateEndpoint();
         connection.TargetEndpoint = CreateEndpoint();
+        connection.ProcessPoint = CreateProcessPoint();
 
         connection.HitPath.PointerEntered += (_, _) =>
         {
@@ -915,6 +1035,7 @@ public sealed class WorkflowCanvas : Canvas
         };
         connection.HitPath.PointerPressed += (_, args) =>
         {
+            SelectNode(null);
             SelectConnection(connection);
             args.Handled = true;
         };
@@ -967,6 +1088,21 @@ public sealed class WorkflowCanvas : Canvas
             Cursor = new Cursor(StandardCursorType.Hand),
             IsVisible = false,
             ZIndex = 10
+        };
+    }
+
+    private static Ellipse CreateProcessPoint()
+    {
+        return new Ellipse
+        {
+            Width = 12,
+            Height = 12,
+            Fill = Brushes.White,
+            Stroke = Brushes.Black,
+            StrokeThickness = 2,
+            IsHitTestVisible = false,
+            IsVisible = false,
+            ZIndex = 20
         };
     }
 
@@ -1090,6 +1226,15 @@ public sealed class WorkflowCanvas : Canvas
 
     private sealed class NodeConnection
     {
+        private readonly DispatcherTimer _processTimer = new()
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        private readonly Stopwatch _processStopwatch = new();
+
+        // ВРЕМЕННО для теста: каждая связь постоянно находится в процессе.
+        private bool _isProcess = true;
+
         public NodeConnection(
             NodeView source,
             IOutputPort output,
@@ -1104,6 +1249,68 @@ public sealed class WorkflowCanvas : Canvas
             HitPath = null!;
             SourceEndpoint = null!;
             TargetEndpoint = null!;
+            ProcessPoint = null!;
+            _processTimer.Tick += ProcessTimer_OnTick;
+        }
+
+        public bool IsProcess
+        {
+            get => _isProcess;
+            set
+            {
+                if (_isProcess == value)
+                {
+                    return;
+                }
+
+                _isProcess = value;
+
+                if (value)
+                {
+                    StartProcessAnimation();
+                }
+                else
+                {
+                    StopProcessAnimation();
+                }
+            }
+        }
+
+        public void StartProcessAnimation()
+        {
+            _processTimer.Stop();
+            _processStopwatch.Reset();
+
+            if (!IsProcess || RouteLength <= 0 || RoutePoints.Count < 2)
+            {
+                ProcessPoint.IsVisible = false;
+                return;
+            }
+
+            ProcessPoint.IsVisible = true;
+            SetProcessPointPosition(this, 0);
+            _processStopwatch.Start();
+            _processTimer.Start();
+        }
+
+        public void StopProcessAnimation()
+        {
+            _processTimer.Stop();
+            _processStopwatch.Reset();
+            ProcessPoint.IsVisible = false;
+        }
+
+        private void ProcessTimer_OnTick(object? sender, EventArgs e)
+        {
+            if (!IsProcess || RouteLength <= 0 || RoutePoints.Count < 2)
+            {
+                return;
+            }
+
+            // Для теста анимация повторяется, а IsProcess остаётся true.
+            double distance = _processStopwatch.Elapsed.TotalSeconds
+                * ProcessPointSpeed % RouteLength;
+            SetProcessPointPosition(this, distance / RouteLength);
         }
 
         public NodeView Source { get; set; }
@@ -1114,5 +1321,8 @@ public sealed class WorkflowCanvas : Canvas
         public Path HitPath { get; set; }
         public Ellipse SourceEndpoint { get; set; }
         public Ellipse TargetEndpoint { get; set; }
+        public Ellipse ProcessPoint { get; set; }
+        public IReadOnlyList<Point> RoutePoints { get; set; } = [];
+        public double RouteLength { get; set; }
     }
 }

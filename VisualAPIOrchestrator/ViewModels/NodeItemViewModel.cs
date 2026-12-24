@@ -23,4 +23,7 @@ public partial class NodeItemViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsStartNode { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsPropertiesSelected { get; set; }
 }

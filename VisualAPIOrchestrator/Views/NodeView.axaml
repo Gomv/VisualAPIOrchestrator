@@ -5,11 +5,17 @@
              xmlns:model="using:VisualAPIOrchestrator.Model"
              xmlns:vm="using:VisualAPIOrchestrator.ViewModels"
              xmlns:ports="using:VisualAPIOrchestrator.Classes.Intarface"
+             xmlns:classes="using:VisualAPIOrchestrator.Classes"
              mc:Ignorable="d"
              d:DesignWidth="255"
              x:Class="VisualAPIOrchestrator.Views.NodeView"
              x:DataType="vm:NodeItemViewModel"
              Width="255">
+
+    <UserControl.Resources>
+        <classes:EnumIndexConverter x:Key="EnumIndexConverter" />
+        <classes:HttpMethodBrushConverter x:Key="HttpMethodBrushConverter" />
+    </UserControl.Resources>
 
     <UserControl.Styles>
         <Style Selector="Button.NodeAction">
@@ -34,6 +40,8 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Background" Value="#FFFFFF" />
             <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style Selector="ComboBox.PropertyEditor">
             <Setter Property="MinHeight" Value="30" />
@@ -185,20 +193,21 @@
                             <TextBlock Grid.Column="1" Classes="PropertyLabel" Text="URL" />
                             <ComboBox Grid.Row="1"
                                       Classes="PropertyEditor"
-                                      SelectedIndex="1"
+                                      SelectedIndex="{Binding Type, Mode=TwoWay, Converter={StaticResource EnumIndexConverter}}"
+                                      Foreground="{Binding Type, Converter={StaticResource HttpMethodBrushConverter}}"
+                                      FontWeight="SemiBold"
                                       Margin="0,0,7,0">
-                                <ComboBoxItem Content="POST" />
-                                <ComboBoxItem Content="GET" />
-                                <ComboBoxItem Content="PATCH" />
-                                <ComboBoxItem Content="PUT" />
-                                <ComboBoxItem Content="DELETE" />
+                                <ComboBoxItem Content="POST" Foreground="#16A34A" Background="#F0FDF4" />
+                                <ComboBoxItem Content="GET" Foreground="#2563EB" Background="#EFF6FF" />
+                                <ComboBoxItem Content="PATCH" Foreground="#7C3AED" Background="#F5F3FF" />
+                                <ComboBoxItem Content="PUT" Foreground="#D97706" Background="#FFFBEB" />
+                                <ComboBoxItem Content="DELETE" Foreground="#DC2626" Background="#FEF2F2" />
                             </ComboBox>
                             <TextBox Grid.Row="1"
                                      Grid.Column="1"
                                      Classes="PropertyEditor"
                                      Text="{Binding Url}"
-                                     PlaceholderText="https://…/{id}"
-                                     LostFocus="UrlEditor_OnLostFocus" />
+                                     PlaceholderText="https://…/{id}" />
                             <TextBlock Grid.Row="2"
                                        Grid.ColumnSpan="2"
                                        Classes="PropertyLabel"
@@ -214,7 +223,8 @@
                     <DataTemplate DataType="model:NodeIf">
                         <StackPanel>
                             <TextBlock Classes="PropertyLabel" Text="Логическая операция" />
-                            <ComboBox Classes="PropertyEditor" SelectedIndex="4">
+                            <ComboBox Classes="PropertyEditor"
+                                      SelectedIndex="{Binding Type, Mode=TwoWay, Converter={StaticResource EnumIndexConverter}}">
                                 <ComboBoxItem Content="AND — все истинны" />
                                 <ComboBoxItem Content="OR — хотя бы одно" />
                                 <ComboBoxItem Content="XOR — исключающее или" />

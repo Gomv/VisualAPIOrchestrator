@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using VisualAPIOrchestrator.Classes.Intarface;
 
 namespace VisualAPIOrchestrator.Model
@@ -7,10 +8,21 @@ namespace VisualAPIOrchestrator.Model
     /// </summary>
     public class NodeValue : Node
     {
-        public object? Value { get; set; }
+        private object? _value;
 
+        [Category("Значение")]
+        [DisplayName("Значение")]
+        [Description("Значение, которое выходной порт Value передаст при запуске.")]
+        public object? Value
+        {
+            get => _value;
+            set => SetProperty(ref _value, value);
+        }
+
+        [Browsable(false)]
         public OutputPort<object?> Result { get; init; }
 
+        [Browsable(false)]
         public override string NameType { get => "Value"; }
 
         public NodeValue()

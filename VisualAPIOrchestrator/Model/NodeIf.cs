@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using VisualAPIOrchestrator.Classes;
 using VisualAPIOrchestrator.Classes.Intarface;
@@ -9,17 +10,30 @@ namespace VisualAPIOrchestrator.Model
 {
     public class NodeIf : Node
     {
+        private ELogic _type = ELogic.Equal;
+
         /// <summary>
         /// Порядок значений соответствует порядку элементов в Params.Sources.
         /// </summary>
+        [Browsable(false)]
         public InputPort<object?> Params { get; init; }
 
+        [Browsable(false)]
         public OutputPort<bool> Result { get; init; }
 
-        public ELogic Type { get; set; } = ELogic.Equal;
+        [Category("Логика")]
+        [DisplayName("Логическая операция")]
+        [Description("Операция, применяемая к значениям входного порта Params.")]
+        public ELogic Type
+        {
+            get => _type;
+            set => SetProperty(ref _type, value);
+        }
 
+        [Browsable(false)]
         public bool Answer { get; private set; }
 
+        [Browsable(false)]
         public override string NameType { get => "If"; }
 
         public NodeIf()

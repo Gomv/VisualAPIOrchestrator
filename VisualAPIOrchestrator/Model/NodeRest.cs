@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -16,10 +17,20 @@ namespace VisualAPIOrchestrator.Model
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private string _url = string.Empty;
+        private ERest _type = ERest.Get;
+        private EAuthorization _authorizationType = EAuthorization.Bearer;
+        private string _token = string.Empty;
+        private string _userName = string.Empty;
+        private string _password = string.Empty;
+        private string _body = string.Empty;
+        private string _contentType = "application/json; charset=utf-8";
+        private string _accept = "application/json";
+        private int _timeout = 30000;
 
         /// <summary>
         /// Входы для параметров маршрута. Ключ — имя параметра без фигурных скобок.
         /// </summary>
+        [Browsable(false)]
         public Dictionary<string, InputPort<string>> Params { get; init; } =
             new Dictionary<string, InputPort<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -27,50 +38,143 @@ namespace VisualAPIOrchestrator.Model
         /// Постоянный вход общего назначения для связи графа.
         /// Его обработка в логике выполнения не связана с параметрами URL.
         /// </summary>
+        [Browsable(false)]
         public InputPort<object?> Input { get; init; }
 
+        [Browsable(false)]
         public OutputPort<HttpWebResponse> Response { get; init; }
 
+        [Browsable(false)]
         public HttpWebResponse? Answer { get; private set; }
+
+        [Browsable(false)]
         public override string NameType { get => "Rest"; }
 
+        [Browsable(false)]
         public HttpStatusCode? StatusCode => Answer?.StatusCode;
 
+        [Category("HTTP-запрос")]
+        [DisplayName("URL")]
+        [Description("Адрес запроса. Параметры вида {id} становятся портами, а имена query-параметров после ? — строками таблицы заголовков.")]
         public string Url
         {
             get => _url;
             set
             {
-                _url = value?.Trim() ?? string.Empty;
+                string normalizedValue = value?.Trim() ?? string.Empty;
+                if (_url == normalizedValue)
+                {
+                    return;
+                }
+
+                _url = normalizedValue;
                 RebuildParams();
+                SynchronizeHeadersFromUrl();
+                OnPropertyChanged();
             }
         }
 
-        public ERest Type { get; set; } = ERest.Get;
+        [Category("HTTP-запрос")]
+        [DisplayName("Метод HTTP")]
+        [Description("Метод, используемый при выполнении REST-запроса.")]
+        public ERest Type
+        {
+            get => _type;
+            set => SetProperty(ref _type, value);
+        }
 
-        public string Token { get; set; } = string.Empty;
+        [Category("Авторизация")]
+        [DisplayName("Способ авторизации")]
+        [Description("Bearer использует токен, Basic — имя пользователя и пароль, «Нет» не добавляет заголовок Authorization.")]
+        public EAuthorization AuthorizationType
+        {
+            get => _authorizationType;
+            set => SetProperty(ref _authorizationType, value);
+        }
 
-        public string TokenScheme { get; set; } = "Bearer";
+        [Category("Авторизация")]
+        [DisplayName("Токен")]
+        [Description("Токен доступа для авторизации Bearer в заголовке Authorization.")]
+        public string Token
+        {
+            get => _token;
+            set => SetProperty(ref _token, value);
+        }
 
+        [Category("Авторизация")]
+        [DisplayName("Имя пользователя")]
+        [Description("Имя пользователя для Basic-авторизации.")]
+        public string UserName
+        {
+            get => _userName;
+            set => SetProperty(ref _userName, value);
+        }
+
+        [Category("Авторизация")]
+        [DisplayName("Пароль")]
+        [Description("Пароль для Basic-авторизации.")]
+        public string Password
+        {
+            get => _password;
+            set => SetProperty(ref _password, value);
+        }
+
+        [Category("HTTP-запрос")]
+        [DisplayName("Cookies")]
+        [Description("Cookies запроса. Заполните пустую строку таблицы — после сохранения появится новая.")]
         public Dictionary<string, string> Cookies { get; } =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        [Category("HTTP-запрос")]
+        [DisplayName("Заголовки")]
+        [Description("HTTP-заголовки. Ключи query-параметров URL подставляются автоматически и доступны только для заполнения значений.")]
         public Dictionary<string, string> Headers { get; } =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        [Browsable(false)]
+        public bool AreHeadersFromUrl { get; private set; }
 
         /// <summary>
         /// Тело запроса. Отправляется для POST, PUT и PATCH.
         /// </summary>
-        public string Body { get; set; } = string.Empty;
+        [Category("Содержимое")]
+        [DisplayName("Тело запроса")]
+        [Description("Тело запроса для методов POST, PUT и PATCH.")]
+        public string Body
+        {
+            get => _body;
+            set => SetProperty(ref _body, value);
+        }
 
-        public string ContentType { get; set; } = "application/json; charset=utf-8";
+        [Category("Содержимое")]
+        [DisplayName("Content-Type")]
+        [Description("MIME-тип тела запроса.")]
+        public string ContentType
+        {
+            get => _contentType;
+            set => SetProperty(ref _contentType, value);
+        }
 
-        public string Accept { get; set; } = "application/json";
+        [Category("HTTP-запрос")]
+        [DisplayName("Accept")]
+        [Description("Ожидаемый MIME-тип ответа сервера.")]
+        public string Accept
+        {
+            get => _accept;
+            set => SetProperty(ref _accept, value);
+        }
 
         /// <summary>
         /// Таймаут в миллисекундах.
         /// </summary>
-        public int Timeout { get; set; } = 30000;
+        [Category("HTTP-запрос")]
+        [DisplayName("Таймаут, мс")]
+        [Description("Время ожидания ответа сервера в миллисекундах.")]
+        public int Timeout
+        {
+            get => _timeout;
+            set => SetProperty(ref _timeout, value);
+        }
 
         public NodeRest()
         {
@@ -123,7 +227,7 @@ namespace VisualAPIOrchestrator.Model
             }
 
             ApplyHeaders(request);
-            ApplyToken(request);
+            ApplyAuthorization(request);
             ApplyCookies(request, requestUrl);
 
             if (body.Length > 0)
@@ -145,6 +249,75 @@ namespace VisualAPIOrchestrator.Model
                 // HTTP-ошибки вроде 400/404/500 тоже содержат полезный ответ сервера.
                 Answer = response;
                 Response.Value = response;
+            }
+        }
+
+        private void SynchronizeHeadersFromUrl()
+        {
+            string[] keys = ParseQueryKeys(_url);
+            AreHeadersFromUrl = keys.Length > 0;
+            Headers.Clear();
+
+            foreach (string key in keys)
+            {
+                // Значения намеренно пустые: пользователь заполняет только их.
+                Headers.Add(key, string.Empty);
+            }
+
+            OnPropertyChanged(nameof(AreHeadersFromUrl));
+            OnPropertyChanged(nameof(Headers));
+        }
+
+        private static string[] ParseQueryKeys(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return [];
+            }
+
+            try
+            {
+                string query;
+                if (Uri.TryCreate(url, UriKind.Absolute, out Uri? absoluteUri))
+                {
+                    query = absoluteUri.Query;
+                }
+                else
+                {
+                    int queryStart = url.IndexOf('?');
+                    query = queryStart >= 0 ? url[(queryStart + 1)..] : string.Empty;
+                }
+
+                int fragmentStart = query.IndexOf('#');
+                if (fragmentStart >= 0)
+                {
+                    query = query[..fragmentStart];
+                }
+
+                query = query.TrimStart('?');
+                if (query.Length == 0)
+                {
+                    return [];
+                }
+
+                var keys = new List<string>();
+                foreach (string field in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string encodedKey = field.Split('=', 2)[0];
+                    string key = Uri.UnescapeDataString(encodedKey.Replace("+", " ")).Trim();
+
+                    if (key.Length > 0
+                        && !keys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        keys.Add(key);
+                    }
+                }
+
+                return keys.ToArray();
+            }
+            catch (UriFormatException)
+            {
+                return [];
             }
         }
 
@@ -239,17 +412,24 @@ namespace VisualAPIOrchestrator.Model
             }
         }
 
-        private void ApplyToken(HttpWebRequest request)
+        private void ApplyAuthorization(HttpWebRequest request)
         {
-            if (string.IsNullOrWhiteSpace(Token))
+            string? authorization = AuthorizationType switch
             {
-                return;
-            }
+                EAuthorization.None => null,
+                EAuthorization.Bearer when !string.IsNullOrWhiteSpace(Token) =>
+                    $"Bearer {Token}",
+                EAuthorization.Basic when !string.IsNullOrWhiteSpace(UserName)
+                    || !string.IsNullOrEmpty(Password) =>
+                    "Basic " + Convert.ToBase64String(
+                        Encoding.UTF8.GetBytes($"{UserName}:{Password}")),
+                _ => null
+            };
 
-            request.Headers[HttpRequestHeader.Authorization] =
-                string.IsNullOrWhiteSpace(TokenScheme)
-                    ? Token
-                    : $"{TokenScheme} {Token}";
+            if (authorization is not null)
+            {
+                request.Headers[HttpRequestHeader.Authorization] = authorization;
+            }
         }
 
         private void ApplyCookies(HttpWebRequest request, string requestUrl)

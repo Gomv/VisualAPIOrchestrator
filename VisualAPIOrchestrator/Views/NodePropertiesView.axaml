@@ -1,0 +1,310 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:VisualAPIOrchestrator.ViewModels"
+             mc:Ignorable="d"
+             d:DesignWidth="340"
+             d:DesignHeight="600"
+             x:Class="VisualAPIOrchestrator.Views.NodePropertiesView"
+             x:DataType="vm:NodePropertiesViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.PropertyRow">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#EEF2F7" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Border.PropertyRow:pointerover">
+            <Setter Property="Background" Value="#F8FAFC" />
+        </Style>
+        <Style Selector="Border.PropertyRow.selected">
+            <Setter Property="Background" Value="#EFF6FF" />
+        </Style>
+        <Style Selector="TextBox.GridEditor, ComboBox.GridEditor">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+        <Style Selector="TextBox.GridEditor">
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBox.GridEditor[AcceptsReturn=True]">
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+        <Style Selector="ComboBox.GridEditor">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="TextBox.TableCell">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="BorderBrush" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.RemoveTableRow">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="3,0,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="#94A3B8" />
+        </Style>
+        <Style Selector="Button.RemoveTableRow:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#FEE2E2" />
+            <Setter Property="Foreground" Value="#DC2626" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Текущий объект всегда виден над сеткой свойств. -->
+        <Border IsVisible="{Binding HasSelectedNode}"
+                Background="#F8FAFC"
+                BorderBrush="#E2E8F0"
+                BorderThickness="0,0,0,1"
+                Padding="12,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Width="{Binding SelectedNodeBadgeWidth}"
+                        Height="34"
+                        CornerRadius="6"
+                        Background="{Binding SelectedNodeBadgeBackground}"
+                        Margin="0,0,10,0">
+                    <TextBlock Text="{Binding SelectedNodeBadgeText}"
+                               FontSize="{Binding SelectedNodeBadgeFontSize}"
+                               FontWeight="Bold"
+                               Foreground="{Binding SelectedNodeAccent}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedNodeName}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="#1E293B"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SelectedNodeType}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{Binding SelectedNodeAccent}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <TextBlock IsVisible="{Binding !HasSelectedNode}"
+                       Margin="28"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       Foreground="#94A3B8"
+                       Text="Выберите блок на рабочей области, чтобы изменить его свойства" />
+
+            <ScrollViewer x:Name="PropertyRows"
+                          IsVisible="{Binding HasSelectedNode}"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Groups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:NodePropertyGroupViewModel">
+                            <StackPanel>
+                                <Border Background="#F1F5F9"
+                                        BorderBrush="#E2E8F0"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="10,6">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="#475569" />
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:NodePropertyItemViewModel">
+                                            <Border Classes="PropertyRow"
+                                                    Classes.selected="{Binding IsSelected}"
+                                                    IsVisible="{Binding IsVisible}">
+                                                <Grid>
+                                                <Grid IsVisible="{Binding !IsDictionary}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="125" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border MinHeight="32"
+                                                            Margin="0,0,8,0"
+                                                            VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding DisplayName}"
+                                                                   FontSize="12"
+                                                                   Foreground="#334155"
+                                                                   TextWrapping="Wrap"
+                                                                   VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBox Classes="GridEditor"
+                                                                 IsVisible="{Binding IsTextEditor}"
+                                                                 Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                 AcceptsReturn="{Binding IsMultiline}"
+                                                                 TextWrapping="Wrap"
+                                                                 MinHeight="{Binding EditorHeight}"
+                                                                 PlaceholderText="{Binding Placeholder}" />
+                                                        <ComboBox Classes="GridEditor"
+                                                                  IsVisible="{Binding IsComboBoxEditor}"
+                                                                  ItemsSource="{Binding Options}"
+                                                                  SelectedItem="{Binding SelectedOption, Mode=TwoWay}">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate DataType="vm:EnumOption">
+                                                                    <Border Background="{Binding Background}"
+                                                                            CornerRadius="3"
+                                                                            Padding="5,1"
+                                                                            HorizontalAlignment="Left">
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   Foreground="{Binding Foreground}"
+                                                                                   FontWeight="SemiBold" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                        <CheckBox IsVisible="{Binding IsBooleanEditor}"
+                                                                  IsChecked="{Binding BooleanValue, Mode=TwoWay}"
+                                                                  MinHeight="32"
+                                                                  VerticalAlignment="Center" />
+                                                        <TextBlock IsVisible="{Binding IsReadOnly}"
+                                                                   Text="{Binding DisplayValue}"
+                                                                   MinHeight="32"
+                                                                   Padding="7,5"
+                                                                   FontSize="12"
+                                                                   Foreground="#64748B"
+                                                                   TextWrapping="Wrap" />
+                                                        <TextBlock IsVisible="{Binding HasError}"
+                                                                   Text="{Binding Error}"
+                                                                   FontSize="10"
+                                                                   Foreground="#DC2626"
+                                                                   TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- Cookies и заголовки редактируются как таблица с черновой строкой. -->
+                                                <StackPanel IsVisible="{Binding IsDictionary}" Spacing="6">
+                                                    <TextBlock Text="{Binding DisplayName}"
+                                                               FontSize="12"
+                                                               Foreground="#334155" />
+                                                    <Border BorderBrush="#E2E8F0"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            Background="#FFFFFF">
+                                                        <StackPanel>
+                                                            <Grid Background="#F8FAFC" MinHeight="27">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="28" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Table.KeyColumnName}"
+                                                                           Margin="7,5"
+                                                                           FontSize="10"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="#64748B" />
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="Значение"
+                                                                           Margin="7,5"
+                                                                           FontSize="10"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="#64748B" />
+                                                            </Grid>
+                                                            <ItemsControl ItemsSource="{Binding Table.Rows}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="vm:NodePropertyRowViewModel">
+                                                                        <StackPanel>
+                                                                            <Grid Margin="3,2">
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="28" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBox Classes="TableCell"
+                                                                                         Margin="0,0,2,0"
+                                                                                         Text="{Binding Key, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                                         PlaceholderText="{Binding KeyPlaceholder}"
+                                                                                         IsReadOnly="{Binding IsKeyReadOnly}" />
+                                                                                <TextBox Grid.Column="1"
+                                                                                         Classes="TableCell"
+                                                                                         Margin="0,0,2,0"
+                                                                                         Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                                                         PlaceholderText="{Binding ValuePlaceholder}" />
+                                                                                <Button Grid.Column="2"
+                                                                                        Classes="RemoveTableRow"
+                                                                                        Content="×"
+                                                                                        IsVisible="{Binding CanDeleteRow}"
+                                                                                        ToolTip.Tip="Удалить строку"
+                                                                                        Click="DeleteTableRow_OnClick" />
+                                                                            </Grid>
+                                                                            <TextBlock Text="{Binding Error}"
+                                                                                       IsVisible="{Binding HasError}"
+                                                                                       Margin="5,0,5,4"
+                                                                                       FontSize="10"
+                                                                                       Foreground="#DC2626"
+                                                                                       TextWrapping="Wrap" />
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Как в Visual Studio, описание относится к выбранной строке сетки. -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding HasSelectedProperty}"
+                Background="#FAFAFA"
+                BorderBrush="#E2E8F0"
+                BorderThickness="0,1,0,0"
+                Padding="12,9">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding SelectedProperty.DisplayName}"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Foreground="#334155" />
+                <TextBlock Text="{Binding SelectedProperty.Description}"
+                           FontSize="11"
+                           Foreground="#64748B"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,14 +1,35 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using VisualAPIOrchestrator.Classes.Intarface;
 
 namespace VisualAPIOrchestrator.Model
 {
-    public abstract class Node
+    public abstract class Node : ObservableObject
     {
-        public string Name { get; set; }
-        public string Description { get; set; }
+        private string _name = string.Empty;
+        private string _description = string.Empty;
 
+        [Category("Общие")]
+        [DisplayName("Имя")]
+        [Description("Отображаемое имя блока на рабочей области.")]
+        public string Name
+        {
+            get => _name;
+            set => SetProperty(ref _name, value);
+        }
+
+        [Category("Общие")]
+        [DisplayName("Описание")]
+        [Description("Назначение блока и дополнительные сведения для пользователя.")]
+        public string Description
+        {
+            get => _description;
+            set => SetProperty(ref _description, value);
+        }
+
+        [Browsable(false)]
         public abstract string NameType { get; }
 
         // Наследник сам создаёт порты и один раз связывает их с базовым узлом.

@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using System;
 using System.Linq;
+using VisualAPIOrchestrator.Classes;
 using VisualAPIOrchestrator.Classes.Intarface;
 using VisualAPIOrchestrator.Model;
 using VisualAPIOrchestrator.ViewModels;
@@ -21,6 +22,7 @@ public partial class NodeView : UserControl
     // свечение заметным после применения ActiveWallOpacity.
     private static readonly BoxShadows OutputShadow = BoxShadows.Parse("0 0 5 2 #FF0000FF");
     private static readonly BoxShadows InputShadow = BoxShadows.Parse("0 0 5 2 #FFFF0000");
+    private static readonly BoxShadows PropertiesSelectionShadow = BoxShadows.Parse("0 0 0 3 #337C3AED");
 
     private bool _isMoving;
     private Point _pointerOrigin;
@@ -53,6 +55,7 @@ public partial class NodeView : UserControl
         StartButton.Click += (_, _) => StartRequested?.Invoke(this, EventArgs.Empty);
         DeleteButton.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         OutputPorts.AddHandler(PointerPressedEvent, OutputPort_OnPointerPressed);
+        Item.Model.PropertyChanged += Model_OnPropertyChanged;
 
         // Стенки находятся под NodeBorder, поэтому наведение и захват границы
         // обрабатывает сам узел независимо от визуального z-порядка.
@@ -69,6 +72,7 @@ public partial class NodeView : UserControl
     public event EventHandler<NodeMoveRequestedEventArgs>? MoveRequested;
     public event EventHandler? StartRequested;
     public event EventHandler? DeleteRequested;
+    public event EventHandler? SelectionRequested;
     public event EventHandler? PortsChanged;
     public event EventHandler<OutputPortPressedEventArgs>? OutputPortPressed;
 
@@ -77,9 +81,16 @@ public partial class NodeView : UserControl
         StartButton.Content = Item.IsStartNode ? "★" : "☆";
         StartButton.Foreground = new SolidColorBrush(
             Color.Parse(Item.IsStartNode ? "#F59E0B" : "#64748B"));
-        NodeBorder.BorderBrush = new SolidColorBrush(
-            Color.Parse(Item.IsStartNode ? "#3B82F6" : "#CBD5E1"));
-        NodeBorder.BorderThickness = new Thickness(Item.IsStartNode ? 2 : 1);
+
+        // Выбор для панели свойств визуально отделён от назначения стартового узла.
+        NodeBorder.BorderBrush = new SolidColorBrush(Color.Parse(
+            Item.IsPropertiesSelected ? "#7C3AED"
+                : Item.IsStartNode ? "#3B82F6" : "#CBD5E1"));
+        NodeBorder.BorderThickness = new Thickness(
+            Item.IsPropertiesSelected || Item.IsStartNode ? 2 : 1);
+        NodeBorder.BoxShadow = Item.IsPropertiesSelected
+            ? PropertiesSelectionShadow
+            : default;
     }
 
     internal void SetPosition(Point position)
@@ -189,17 +200,32 @@ public partial class NodeView : UserControl
 
     private void ApplyTypeStyle()
     {
-        (string accent, string pale, string icon) = Item.Model.NameType switch
+        string accent;
+        string pale;
+        string icon;
+
+        if (Item.Model is NodeRest rest)
         {
-            "Value" => ("#F59E0B", "#FEF3C7", "V"),
-            "Rest" => ("#F43F5E", "#FFE4E6", "↗"),
-            "If" => ("#10B981", "#D1FAE5", "?"),
-            _ => ("#64748B", "#E2E8F0", "N")
-        };
+            HttpMethodStyle methodStyle = HttpMethodStyles.For(rest.Type);
+            accent = methodStyle.Foreground;
+            pale = methodStyle.Background;
+            icon = rest.Type.ToString().ToUpperInvariant();
+        }
+        else
+        {
+            (accent, pale, icon) = Item.Model.NameType switch
+            {
+                "Value" => ("#F59E0B", "#FEF3C7", "V"),
+                "If" => ("#10B981", "#D1FAE5", "?"),
+                _ => ("#64748B", "#E2E8F0", "N")
+            };
+        }
 
         AccentBorder.Background = new SolidColorBrush(Color.Parse(accent));
         TypeBadge.Background = new SolidColorBrush(Color.Parse(pale));
+        TypeBadge.Width = Item.Model is NodeRest ? 50 : 28;
         TypeIcon.Text = icon;
+        TypeIcon.FontSize = Item.Model is NodeRest ? 9 : 12;
         TypeIcon.Foreground = new SolidColorBrush(Color.Parse(accent));
     }
 
@@ -305,8 +331,14 @@ public partial class NodeView : UserControl
 
     private void NodeView_OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
-            || Parent is not Canvas canvas
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        SelectionRequested?.Invoke(this, EventArgs.Empty);
+
+        if (Parent is not Canvas canvas
             || GetWallAt(e.GetPosition(this)) != ConnectionWall.Output
             || IsInteractiveHeaderSource(e.Source))
         {
@@ -430,9 +462,19 @@ public partial class NodeView : UserControl
         InputWall.Opacity = wall == ConnectionWall.Input ? ActiveWallOpacity : 0;
     }
 
-    private void UrlEditor_OnLostFocus(object? sender, RoutedEventArgs e)
+    private void Model_OnPropertyChanged(
+        object? sender,
+        System.ComponentModel.PropertyChangedEventArgs e)
     {
-        RefreshInputPorts();
+        if (e.PropertyName == nameof(NodeRest.Url))
+        {
+            RefreshInputPorts();
+        }
+
+        if (e.PropertyName == nameof(NodeRest.Type))
+        {
+            ApplyTypeStyle();
+        }
     }
 
     private void RefreshInputPorts()

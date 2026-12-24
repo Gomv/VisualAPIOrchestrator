@@ -98,11 +98,13 @@
             <ColumnDefinition Width="280" />
             <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="0" />
+            <ColumnDefinition Width="0" />
         </Grid.ColumnDefinitions>
 
         <!-- Стандартное главное меню. Команды файла пока намеренно не подключены. -->
         <Menu Grid.Row="0"
-              Grid.ColumnSpan="3"
+              Grid.ColumnSpan="5"
               Background="#FAFAFA"
               BorderBrush="#E2E8F0"
               BorderThickness="0,0,0,1">
@@ -130,12 +132,24 @@
                                    Foreground="#2563EB" />
                     </MenuItem.Icon>
                 </MenuItem>
+                <MenuItem x:Name="PropertiesPanelMenuItem"
+                          Header="Панель свойств"
+                          InputGesture="Ctrl+Alt+P"
+                          Click="PropertiesPanelMenuItem_OnClick">
+                    <MenuItem.Icon>
+                        <TextBlock x:Name="PropertiesPanelCheck"
+                                   Text="✓"
+                                   FontWeight="SemiBold"
+                                   Foreground="#7C3AED"
+                                   IsVisible="False" />
+                    </MenuItem.Icon>
+                </MenuItem>
             </MenuItem>
         </Menu>
 
         <!-- Визуальная панель отладки в стиле Visual Studio. -->
         <Border Grid.Row="1"
-                Grid.ColumnSpan="3"
+                Grid.ColumnSpan="5"
                 Background="#F8FAFC"
                 BorderBrush="#E2E8F0"
                 BorderThickness="0,0,0,1"
@@ -353,9 +367,58 @@
             </Border>
         </Grid>
 
+        <GridSplitter x:Name="PropertiesSplitter"
+                      Grid.Row="2"
+                      Grid.Column="3"
+                      Width="5"
+                      HorizontalAlignment="Stretch"
+                      Background="Transparent"
+                      BorderBrush="#E2E8F0"
+                      BorderThickness="1,0,0,0"
+                      IsVisible="False" />
+
+        <!-- Панель свойств выбранного блока. -->
+        <Border x:Name="PropertiesPanel"
+                Grid.Row="2"
+                Grid.Column="4"
+                Background="#FFFFFF"
+                MinWidth="0"
+                IsVisible="False">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Margin="12,8,7,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="▤"
+                                   FontSize="18"
+                                   Foreground="#7C3AED"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="Свойства"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#1E293B"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Classes="IconButton"
+                            Content="×"
+                            ToolTip.Tip="Закрыть панель свойств"
+                            Click="ClosePropertiesPanel_OnClick" />
+                </Grid>
+                <views:NodePropertiesView Grid.Row="1"
+                                          DataContext="{Binding Properties}" />
+            </Grid>
+        </Border>
+
         <!-- Строка состояния -->
         <Border Grid.Row="3"
-                Grid.ColumnSpan="3"
+                Grid.ColumnSpan="5"
                 Background="#FFFFFF"
                 BorderBrush="#E2E8F0"
                 BorderThickness="0,1,0,0"
@@ -400,7 +463,7 @@
         <!-- Внутриоконный визуальный слой перетаскивания. -->
         <Canvas x:Name="DragOverlay"
                 Grid.RowSpan="4"
-                Grid.ColumnSpan="3"
+                Grid.ColumnSpan="5"
                 ZIndex="100"
                 ClipToBounds="True"
                 IsHitTestVisible="False">
